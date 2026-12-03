@@ -1,21 +1,20 @@
 /** Выполняется в контексте вкладки: функция должна оставаться автономной. */
-export async function prepareReply(content, fillRecipient = true) {
+export async function prepareReply(content, fillRecipient = true, lastEditor = null) {
     const fail = message => ({ success: false, message });
-    const isVisible = element => element.getClientRects().length > 0;
-    const composers = Array.from(document.querySelectorAll('.compose-app')).filter(isVisible);
-    const focusedComposer = document.activeElement?.closest('.compose-app');
-    const composer = composers.includes(focusedComposer)
-        ? focusedComposer
-        : composers.length === 1 ? composers[0] : null;
-
-    if (!composer) {
-        return fail(composers.length > 1
-            ? 'Открыто несколько окон письма. Оставьте открытым одно окно ответа.'
+    const isVisible = element => element.getClientRects().length > 0
+        && getComputedStyle(element).visibility === 'visible';
+    const editorSelector = '.cke_editable[contenteditable="true"]';
+    const editors = Array.from(document.querySelectorAll(`.compose-app ${editorSelector}`)).filter(isVisible);
+    if (!editors.length) {
+        return fail(Array.from(document.querySelectorAll('.compose-app')).some(isVisible)
+            ? 'Не удалось найти поле ответа в Mail.ru.'
             : 'Откройте окно ответа на письмо в Mail.ru.');
     }
-
-    const editor = composer.querySelector('.cke_editable[contenteditable="true"]');
-    if (!editor) return fail('Не удалось найти поле ответа в Mail.ru.');
+    const focusedEditor = document.activeElement?.closest('.compose-app')?.querySelector(editorSelector);
+    const selected = [focusedEditor, lastEditor].find(candidate => editors.includes(candidate));
+    const editor = selected || (editors.length === 1 ? editors[0] : null);
+    if (!editor) return fail('Открыто несколько черновиков. Кликните в нужное поле ответа и повторите вставку.');
+    const composer = editor.closest('.compose-app');
 
     function insertContent() {
         // Нативная операция редактирования сохраняет подпись, цитату и историю отмены.

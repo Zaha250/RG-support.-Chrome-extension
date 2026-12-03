@@ -164,8 +164,15 @@ async function prepareTreatment(tabId) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (message.type === 'prepareTreatment' && sender.url === chrome.runtime.getURL('popup.html')) {
-        prepareTreatment(message.tabId).then(() => respond({}), error => respond({error: error.message}));
+    if (message.type === 'prepareTreatment') {
+        let tabId;
+        if (sender.url === chrome.runtime.getURL('popup.html')) {
+            tabId = message.tabId;
+        } else if (sender.frameId === 0 && sender.origin === 'https://e.mail.ru') {
+            tabId = sender.tab?.id;
+        }
+        if (!Number.isInteger(tabId)) return;
+        prepareTreatment(tabId).then(() => respond({}), error => respond({error: error.message}));
         return true;
     }
     if (sender.frameId !== 0 || !sender.tab || !sender.url) return;

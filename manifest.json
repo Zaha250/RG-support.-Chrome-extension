@@ -28,12 +28,17 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "src/js/popup.js",
+        "src/panel.html",
+        "src/js/templatePanel.js",
         "src/js/renderTemplates.js",
+        "src/js/utils/copyToClipboard.js",
+        "src/js/utils/tempateOperation.js",
+        "src/js/utils/prepareReply.js",
+        "db/templates.json",
         "src/css/index.css"
       ],
       "matches": [
-        "<all_urls>"
+        "https://e.mail.ru/*"
       ]
     }
   ],
@@ -42,6 +47,10 @@
     "type": "module"
   },
   "content_scripts": [
+    {
+      "matches": ["https://e.mail.ru/*"],
+      "js": ["src/js/mailWidget.js"]
+    },
     {
       "matches": ["https://*/demo/dispetcher/users/*"],
       "js": ["src/js/fillTreatment.js"]

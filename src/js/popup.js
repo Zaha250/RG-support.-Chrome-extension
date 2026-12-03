@@ -1,28 +1,22 @@
-import {renderTemplateList} from './renderTemplates.js';
+import {mountTemplatePanel} from './templatePanel.js';
+import {prepareReply} from './utils/prepareReply.js';
 
-const status = document.querySelector('.template-action-status');
-const prepareButton = document.querySelector('.prepare-treatment');
-
-function showStatus(message, isError = false) {
-    status.dataset.error = String(isError);
-    status.textContent = message;
-    status.hidden = false;
+async function activeTabId() {
+    const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+    if (tab?.id == null) throw new Error('Не удалось определить активную вкладку.');
+    return tab.id;
 }
 
-renderTemplateList(document.querySelector('#templates-list'), showStatus);
-
-prepareButton.addEventListener('click', async () => {
-    prepareButton.disabled = true;
-    showStatus('Готовим обращение в CRM…');
-    try {
-        const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-        if (tab?.id == null) throw new Error('Не удалось определить активную вкладку.');
-        const result = await chrome.runtime.sendMessage({type: 'prepareTreatment', tabId: tab.id});
-        if (result?.error) throw new Error(result.error);
-        showStatus('Поиск пользователя открыт в CRM.');
-    } catch (error) {
-        showStatus(error.message, true);
-    } finally {
-        prepareButton.disabled = false;
+mountTemplatePanel(document.body, {
+    async insertTemplate(content) {
+        const [execution] = await chrome.scripting.executeScript({
+            target: {tabId: await activeTabId()},
+            func: prepareReply,
+            args: [content, false]
+        });
+        return execution?.result;
+    },
+    async prepareTreatment() {
+        return chrome.runtime.sendMessage({type: 'prepareTreatment', tabId: await activeTabId()});
     }
-});
+}).catch(error => { document.body.textContent = error.message; });
