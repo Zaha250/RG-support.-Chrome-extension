@@ -15,5 +15,5 @@ export function getTemplateById(id) {
  * Сохранение шаблона в буфер обмена
  * */
 export function copyTemplate(content) {
-    copyToClipboard(content);
+    return copyToClipboard(content);
 }

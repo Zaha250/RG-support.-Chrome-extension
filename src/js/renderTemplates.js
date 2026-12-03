@@ -1,84 +1,75 @@
-import templatesDB from '../../db/templates.json' with { type: "json" };
-import {copyTemplate, getTemplateById} from "./utils/tempateOperation.js";
-import {prepareReply} from "./utils/prepareReply.js";
+import templates from '../../db/templates.json' with {type: 'json'};
+import {copyTemplate} from './utils/tempateOperation.js';
+import {prepareReply} from './utils/prepareReply.js';
 
-function renderTemplateItem(template) {
-    return `
-        <li class="list-templates__item template" data-templateId="${template.id}">
-            <div class="template__content">
-                ${template.content}
-            </div>
-            <div class="template-buttons">
-                <button class="template-buttons__item template__copy" title="Копировать">
-                    <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" class="css-i6dzq1"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                </button>
-                <button type="button" class="template-buttons__item template__paste" title="Вставить в ответ" aria-label="Вставить в ответ">
-                    <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" class="css-i6dzq1"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
-                </button>
-                <button type="button" class="template-buttons__item template__reply" title="Вставить ответ и заполнить адресата" aria-label="Вставить ответ и заполнить адресата">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m2 6 10 7L22 6M8 17h8"></path></svg>
-                </button>
-            </div>
-        </li>
-    `;
+function normalize(text) {
+    return text.toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
 }
 
-export function renderTemplateList(container) {
-    const containerEl = document.querySelector(container);
+export function renderTemplateList(list, showStatus) {
+    const row = document.querySelector('#template-row');
+    const fragment = document.createDocumentFragment();
 
-    if(!containerEl) {
-        throw new Error("Не удалось найти элемент " + containerEl);
-    }
-
-    for(const template of templatesDB) {
-        containerEl.innerHTML += renderTemplateItem(template);
-    }
-
-    const templatesList = document.querySelectorAll('.list-templates__item');
-
-    Array.from(templatesList).forEach(templateNode => {
-        const templateId = templateNode.getAttribute('data-templateId');
-
-        /* Copy */
-        templateNode.querySelector('.template__copy').addEventListener('click', () => {
-            const selectedTemplate = getTemplateById(Number(templateId));
-            const content = selectedTemplate.content;
-            copyTemplate(content);
-        });
-
-        async function fillReply(fillRecipient) {
-            const status = document.querySelector('.template-action-status');
-            const buttons = containerEl.querySelectorAll('.template__paste, .template__reply');
-            const showStatus = (message, isError = false) => {
-                status.textContent = message;
-                status.dataset.error = String(isError);
-                status.hidden = false;
-            };
-
-            buttons.forEach(button => { button.disabled = true; });
-            showStatus(fillRecipient ? 'Заполняем ответ и адресата…' : 'Вставляем шаблон в ответ…');
-            try {
-                const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-                if (tab?.id == null) {
-                    throw new Error('Не удалось определить активную вкладку.');
-                }
-
-                const results = await chrome.scripting.executeScript({
-                    target: { tabId: tab.id },
-                    func: prepareReply,
-                    args: [getTemplateById(Number(templateId)).content, fillRecipient]
-                });
-                const result = results[0]?.result;
-                showStatus(result?.message || 'Не удалось заполнить письмо.', !result?.success);
-            } catch (error) {
-                console.error('Не удалось подготовить ответ:', error);
-                showStatus('Не удалось заполнить письмо. Проверьте доступ расширения к вкладке Mail.ru.', true);
-            } finally {
-                buttons.forEach(button => { button.disabled = false; });
-            }
+    async function paste(content) {
+        const buttons = list.querySelectorAll('.template__paste');
+        buttons.forEach(button => { button.disabled = true; });
+        showStatus('Вставляем шаблон в ответ…');
+        try {
+            const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+            if (tab?.id == null) throw new Error('Нет активной вкладки.');
+            const [execution] = await chrome.scripting.executeScript({
+                target: {tabId: tab.id},
+                func: prepareReply,
+                args: [content, false]
+            });
+            const result = execution?.result;
+            showStatus(result?.message || 'Не удалось вставить шаблон.', !result?.success);
+        } catch {
+            showStatus('Не удалось вставить шаблон. Проверьте доступ расширения к вкладке Mail.ru.', true);
+        } finally {
+            buttons.forEach(button => { button.disabled = false; });
         }
+    }
 
-        templateNode.querySelector('.template__paste').addEventListener('click', () => fillReply(false));
-        templateNode.querySelector('.template__reply').addEventListener('click', () => fillReply(true));
+    const entries = templates.map(({id, title, content}) => {
+        const item = row.content.firstElementChild.cloneNode(true);
+        const heading = title || `Шаблон ${id}`;
+        item.querySelector('.template__title').textContent = heading;
+        item.querySelector('.template__content').textContent = content.trim();
+
+        const copyButton = item.querySelector('.template__copy');
+        const pasteButton = item.querySelector('.template__paste');
+        copyButton.setAttribute('aria-label', `Копировать «${heading}»`);
+        pasteButton.setAttribute('aria-label', `Вставить в ответ «${heading}»`);
+        copyButton.addEventListener('click', async () => {
+            try {
+                await copyTemplate(content);
+                showStatus('Шаблон скопирован.');
+            } catch {
+                showStatus('Не удалось скопировать шаблон. Выделите текст и скопируйте его вручную.', true);
+            }
+        });
+        pasteButton.addEventListener('click', () => paste(content));
+        fragment.append(item);
+        return {item, text: normalize(`${heading} ${content}`)};
     });
+    list.replaceChildren(fragment);
+
+    const search = document.querySelector('#template-search');
+    const empty = document.querySelector('.templates-empty');
+    const count = document.querySelector('.result-count');
+    const results = list.parentElement;
+    function filter() {
+        const query = normalize(search.value);
+        let matches = 0;
+        for (const {item, text} of entries) {
+            item.hidden = !text.includes(query);
+            if (!item.hidden) matches++;
+        }
+        count.textContent = query ? `Найдено: ${matches} из ${entries.length}` : '';
+        empty.hidden = matches > 0;
+        results.scrollTop = 0;
+    }
+    search.addEventListener('input', filter);
+    filter();
 }
