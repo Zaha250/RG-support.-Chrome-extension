@@ -1,3 +1,5 @@
+import {readTreatmentLetter} from './utils/readTreatmentLetter.js';
+
 chrome.runtime.onInstalled.addListener(() => {
     chrome.contextMenus.removeAll(() => {
         const error = chrome.runtime.lastError;
@@ -20,9 +22,8 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 // Создание вкладки с переходом по собранному URL
-function openUserProfileTab(hostname, query) {
-    const url = `https://${hostname}/demo/dispetcher/users/?q=${encodeURIComponent(query)}`;
-    chrome.tabs.create({ url, active: false });
+function userSearchUrl(hostname, query) {
+    return `https://${hostname}/demo/dispetcher/users/?q=${encodeURIComponent(query)}`;
 }
 
 // Обработчик клика по контекстному меню
@@ -109,7 +110,7 @@ function searchUserProfile(tabId, selectedText = '') {
             return;
         }
 
-        openUserProfileTab(result.hostname, result.query);
+        chrome.tabs.create({url: userSearchUrl(result.hostname, result.query), active: false});
     });
 }
 
@@ -134,3 +135,55 @@ chrome.commands.onCommand.addListener((command) => {
         searchUserProfile(currentTab.id);
     });
 });
+
+const draftKey = tabId => `treatment:${tabId}`;
+
+async function prepareTreatment(tabId) {
+    const frames = await chrome.scripting.executeScript({
+        target: {tabId, allFrames: true},
+        func: readTreatmentLetter
+    });
+    const drafts = frames.flatMap(frame => frame.result ?? []);
+    if (drafts.length !== 1) {
+        throw new Error(drafts.length
+            ? 'Открыто несколько обращений. Оставьте развёрнутым нужное письмо.'
+            : 'Не удалось выделить вопрос, логин и домен CRM. Откройте исходное письмо из приложения.');
+    }
+
+    const {hostname, login, content} = drafts[0];
+    // Сохраняем привязку до первой загрузки CRM, в том числе при мгновенном открытии из кеша.
+    const tab = await chrome.tabs.create({url: 'about:blank', active: false});
+    try {
+        await chrome.storage.session.set({[draftKey(tab.id)]: {hostname, login, content}});
+        await chrome.tabs.update(tab.id, {url: userSearchUrl(hostname, login), active: true});
+    } catch (error) {
+        await chrome.storage.session.remove(draftKey(tab.id));
+        await chrome.tabs.remove(tab.id).catch(() => {});
+        throw error;
+    }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message.type === 'prepareTreatment' && sender.url === chrome.runtime.getURL('popup.html')) {
+        prepareTreatment(message.tabId).then(() => respond({}), error => respond({error: error.message}));
+        return true;
+    }
+    if (sender.frameId !== 0 || !sender.tab || !sender.url) return;
+    const url = new URL(sender.url);
+    if (url.protocol !== 'https:' || !/^\/demo\/dispetcher\/users\/?$/.test(url.pathname)) return;
+
+    const key = draftKey(sender.tab.id);
+    if (message.type === 'getTreatmentDraft') {
+        chrome.storage.session.get(key).then(stored => {
+            const draft = stored[key];
+            respond(draft?.hostname === url.hostname && url.port === '' ? draft : null);
+        });
+        return true;
+    }
+    if (message.type === 'treatmentDraftUsed') {
+        chrome.storage.session.remove(key).then(() => respond({}));
+        return true;
+    }
+});
+
+chrome.tabs.onRemoved.addListener(tabId => chrome.storage.session.remove(draftKey(tabId)));

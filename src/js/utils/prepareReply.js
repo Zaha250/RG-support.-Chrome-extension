@@ -1,5 +1,5 @@
 /** Выполняется в контексте вкладки: функция должна оставаться автономной. */
-export async function prepareReply(content) {
+export async function prepareReply(content, fillRecipient = true) {
     const fail = message => ({ success: false, message });
     const isVisible = element => element.getClientRects().length > 0;
     const composers = Array.from(document.querySelectorAll('.compose-app')).filter(isVisible);
@@ -15,10 +15,38 @@ export async function prepareReply(content) {
     }
 
     const editor = composer.querySelector('.cke_editable[contenteditable="true"]');
+    if (!editor) return fail('Не удалось найти поле ответа в Mail.ru.');
+
+    function insertContent() {
+        // Нативная операция редактирования сохраняет подпись, цитату и историю отмены.
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(true);
+        editor.focus();
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+
+        const template = document.createElement('div');
+        template.textContent = content;
+        const html = template.innerHTML.replace(/\r\n?|\n/g, '<br>');
+        if (!document.execCommand('insertHTML', false, `<div>${html}</div><br>`)) {
+            return false;
+        }
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+    }
+
+    if (!fillRecipient) {
+        return insertContent()
+            ? { success: true, message: 'Шаблон вставлен в ответ.' }
+            : fail('Не удалось вставить шаблон. Проверьте поле ответа.');
+    }
+
     const recipients = composer.querySelector('[data-name="to"]');
     const input = recipients?.querySelector('input[type="text"]');
-    if (!editor || !input) {
-        return fail('Не удалось найти поле ответа или поле «Кому».');
+    if (!input) {
+        return fail('Не удалось найти поле «Кому».');
     }
 
     // Вначале читаем цитату именно этого ответа, чтобы не взять данные другого письма.
@@ -87,21 +115,8 @@ export async function prepareReply(content) {
         return fail('Mail.ru не подтвердил добавление адресата. Проверьте поле «Кому» и повторите вставку.');
     }
 
-    // Нативная операция редактирования сохраняет подпись, цитату и историю отмены.
-    const range = document.createRange();
-    range.selectNodeContents(editor);
-    range.collapse(true);
-    editor.focus();
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-
-    const template = document.createElement('div');
-    template.textContent = content;
-    const html = template.innerHTML.replace(/\r\n?|\n/g, '<br>');
-    if (!document.execCommand('insertHTML', false, `<div>${html}</div><br>`)) {
+    if (!insertContent()) {
         return fail('Адресат заполнен, но вставить шаблон не удалось. Проверьте поле ответа.');
     }
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
     return { success: true, message: `Шаблон вставлен. Адресат: ${address}` };
 }

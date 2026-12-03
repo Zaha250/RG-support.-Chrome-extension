@@ -43,6 +43,20 @@ button{
     font-size: 14px;
 }
 
+.prepare-treatment{
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    color: #35679f;
+    font: inherit;
+}
+
+.prepare-treatment:focus-visible{
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 .template-search__input{
     box-sizing: border-box;
     width: 100%;

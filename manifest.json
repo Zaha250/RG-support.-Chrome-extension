@@ -6,7 +6,8 @@
   "permissions": [
     "scripting",
     "activeTab",
-    "contextMenus"
+    "contextMenus",
+    "storage"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -27,8 +28,15 @@
     }
   ],
   "background": {
-    "service_worker": "./src/js/background.js"
+    "service_worker": "./src/js/background.js",
+    "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://*/demo/dispetcher/users/*"],
+      "js": ["src/js/fillTreatment.js"]
+    }
+  ],
   "commands": {
     "toggle_user_search": {
       "suggested_key": {

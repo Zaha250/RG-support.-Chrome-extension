@@ -1,5 +1,5 @@
 import templatesDB from '../../db/templates.json' with { type: "json" };
-import {copyTemplate, getTemplateById, insertTemplate} from "./utils/tempateOperation.js";
+import {copyTemplate, getTemplateById} from "./utils/tempateOperation.js";
 import {prepareReply} from "./utils/prepareReply.js";
 
 function renderTemplateItem(template) {
@@ -12,7 +12,7 @@ function renderTemplateItem(template) {
                 <button class="template-buttons__item template__copy" title="Копировать">
                     <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" class="css-i6dzq1"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 </button>
-                <button class="template-buttons__item template__paste" title="Вставить в активное поле">
+                <button type="button" class="template-buttons__item template__paste" title="Вставить в ответ" aria-label="Вставить в ответ">
                     <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" class="css-i6dzq1"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
                 </button>
                 <button type="button" class="template-buttons__item template__reply" title="Вставить ответ и заполнить адресата" aria-label="Вставить ответ и заполнить адресата">
@@ -46,23 +46,9 @@ export function renderTemplateList(container) {
             copyTemplate(content);
         });
 
-        /* Insert */
-        templateNode.querySelector('.template__paste').addEventListener('click', async () => {
-            const selectedTemplate = getTemplateById(Number(templateId));
-            const content = selectedTemplate.content;
-
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
-            chrome.scripting.executeScript({
-                target: { tabId: tab.id },
-                function: insertTemplate,
-                args: [content]
-            });
-        });
-
-        templateNode.querySelector('.template__reply').addEventListener('click', async () => {
+        async function fillReply(fillRecipient) {
             const status = document.querySelector('.template-action-status');
-            const buttons = containerEl.querySelectorAll('.template__reply');
+            const buttons = containerEl.querySelectorAll('.template__paste, .template__reply');
             const showStatus = (message, isError = false) => {
                 status.textContent = message;
                 status.dataset.error = String(isError);
@@ -70,7 +56,7 @@ export function renderTemplateList(container) {
             };
 
             buttons.forEach(button => { button.disabled = true; });
-            showStatus('Заполняем ответ и адресата…');
+            showStatus(fillRecipient ? 'Заполняем ответ и адресата…' : 'Вставляем шаблон в ответ…');
             try {
                 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
                 if (tab?.id == null) {
@@ -80,7 +66,7 @@ export function renderTemplateList(container) {
                 const results = await chrome.scripting.executeScript({
                     target: { tabId: tab.id },
                     func: prepareReply,
-                    args: [getTemplateById(Number(templateId)).content]
+                    args: [getTemplateById(Number(templateId)).content, fillRecipient]
                 });
                 const result = results[0]?.result;
                 showStatus(result?.message || 'Не удалось заполнить письмо.', !result?.success);
@@ -90,6 +76,9 @@ export function renderTemplateList(container) {
             } finally {
                 buttons.forEach(button => { button.disabled = false; });
             }
-        });
+        }
+
+        templateNode.querySelector('.template__paste').addEventListener('click', () => fillReply(false));
+        templateNode.querySelector('.template__reply').addEventListener('click', () => fillReply(true));
     });
 }

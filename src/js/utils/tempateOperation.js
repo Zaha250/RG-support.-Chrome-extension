@@ -17,20 +17,3 @@ export function getTemplateById(id) {
 export function copyTemplate(content) {
     copyToClipboard(content);
 }
-
-/**
- * Вставка шаблона в активное поле на странице
- * */
-export function insertTemplate(content) {
-    const activeEl = document.activeElement;
-    console.log({activeEl, content});
-
-    if (activeEl /*&& (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA")*/) {
-        activeEl.insertAdjacentHTML('afterbegin', content);
-        /*const start = activeEl.selectionStart;
-        const end = activeEl.selectionEnd;
-
-        activeEl.setRangeText(content, start, end, "end");
-        activeEl.dispatchEvent(new Event("input", { bubbles: true }));*/
-    }
-}
